@@ -462,16 +462,7 @@ footer img{height:56px;margin:0 auto 12px;border-radius:14px;background:#fff}
   var clock = document.getElementById('offerTimerClock');
   if (!clock) return;
 
-  // Pehli visit ka expiry time save rehta hai, taaki dobara aane par
-  // timer reset na ho — bacha hua time hi dikhe.
-  var expiryAt = 0;
-  try {
-    expiryAt = parseInt(window.localStorage.getItem(STORAGE_KEY), 10) || 0;
-  } catch (e) {
-    expiryAt = 0;
-  }
-  if (!expiryAt || isNaN(expiryAt)) {
-    expiryAt = Date.now() + OFFER_MS;
+  function saveExpiry() {
     try {
       window.localStorage.setItem(STORAGE_KEY, String(expiryAt));
     } catch (e) {
@@ -479,34 +470,49 @@ footer img{height:56px;margin:0 auto 12px;border-radius:14px;background:#fff}
     }
   }
 
-  function remainingSeconds() {
-    var left = Math.ceil((expiryAt - Date.now()) / 1000);
-    if (left < 0) left = 0;
-    if (left > 10 * 60) left = 10 * 60;
-    return left;
+  function startFreshCycle() {
+    expiryAt = Date.now() + OFFER_MS;
+    saveExpiry();
+  }
+
+  // Save kiya hua expiry time tabhi use hota hai jab woh abhi chal raha ho,
+  // taaki refresh / dobara aane par bacha hua time hi dikhe.
+  // Agar purana time khatm ho chuka hai (ya galat hai) to naya 10 minute ka
+  // cycle shuru hota hai — timer kabhi 00:00 par atka nahi rehta, warna
+  // offer khatm hua lagta hai aur visitor Book nahi karta.
+  var expiryAt = 0;
+  try {
+    expiryAt = parseInt(window.localStorage.getItem(STORAGE_KEY), 10) || 0;
+  } catch (e) {
+    expiryAt = 0;
+  }
+  var now = Date.now();
+  if (!expiryAt || isNaN(expiryAt) || expiryAt <= now || expiryAt > now + OFFER_MS) {
+    startFreshCycle();
   }
 
   function render() {
-    var totalSeconds = remainingSeconds();
+    var leftMs = expiryAt - Date.now();
+    if (leftMs <= 0) {
+      // Page khule rehte hue time khatm ho jaye to turant naya cycle.
+      startFreshCycle();
+      leftMs = OFFER_MS;
+    }
+    var totalSeconds = Math.ceil(leftMs / 1000);
+    if (totalSeconds > 10 * 60) totalSeconds = 10 * 60;
     var minutes = Math.floor(totalSeconds / 60);
     var seconds = totalSeconds % 60;
     clock.textContent = (minutes < 10 ? '0' : '') + minutes + ':' + (seconds < 10 ? '0' : '') + seconds;
-    if (totalSeconds > 0 && totalSeconds <= 60) {
+    clock.classList.remove('ended');
+    if (totalSeconds <= 60) {
       clock.classList.add('urgent');
-    } else if (totalSeconds <= 0) {
+    } else {
       clock.classList.remove('urgent');
-      clock.classList.add('ended');
     }
-    return totalSeconds;
   }
 
-  if (render() > 0) {
-    var interval = setInterval(function () {
-      if (render() <= 0) {
-        clearInterval(interval);
-      }
-    }, 1000);
-  }
+  render();
+  setInterval(render, 1000);
 })();
 </script>
 <script>
